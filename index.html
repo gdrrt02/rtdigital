@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RT GDR</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col justify-between antialiased">
+
+  <!-- ========================================================= -->
+  <!-- KONFIGURASI DAFTAR LINK PENDEK (EDIT BAGIAN INI DI GITHUB) -->
+  <!-- ========================================================= -->
+  <script>
+    /**
+     * CARA MENAMBAHKAN LINK PENDEK PERMANEN:
+     * Ganti URL di bawah ini dengan URL Web App Google Apps Script Anda,
+     * atau tambahkan baris baru dengan format: "nama-pendek": "URL_TUJUAN",
+     *
+     * Contoh akses: https://username.github.io/nama-repo/?to=warga
+     */
+    const ROUTES = {
+      "warga": "https://script.google.com/macros/s/AKfycbxRrJi9IC3s-MnQPxWw32dwVlLIL6dzF0L8q047qkQxEbUQiSrn8KPdAcQHm2Fjvb7DSQ/exec?page=laporan",
+      "admin": "https://script.google.com/macros/s/AKfycbxRrJi9IC3s-MnQPxWw32dwVlLIL6dzF0L8q047qkQxEbUQiSrn8KPdAcQHm2Fjvb7DSQ/exec?page=admin",
+      "drive-rt": "https://drive.google.com/drive/folders/1o8DzwpB5s2Qi4LYImG3Pf4GKZCBWaksG"
+    };
+
+    // Menggabungkan ROUTES permanen dengan link sementara yang dibuat di browser ini
+    function getAllRoutes() {
+      let localRoutes = {};
+      try {
+        localRoutes = JSON.parse(localStorage.getItem('gh_shortener_routes') || '{}');
+      } catch (e) {}
+      return { ...ROUTES, ...localRoutes };
+    }
+
+    // =========================================================
+    // MESIN PENGALIHAN OTOMATIS (AUTO-REDIRECT ENGINE)
+    // =========================================================
+    (function checkRedirect() {
+      const urlParams = new URLSearchParams(window.location.search);
+      // Mendukung format ?to=kode, ?l=kode, ?s=kode, atau #kode
+      const querySlug = urlParams.get('to') || urlParams.get('l') || urlParams.get('s');
+      const hashSlug = window.location.hash ? window.location.hash.substring(1) : '';
+      const slug = (querySlug || hashSlug || '').trim().toLowerCase();
+
+      if (slug) {
+        const allRoutes = getAllRoutes();
+
+        // 1. Cek di daftar ROUTES (Permanen & Lokal)
+        if (allRoutes[slug]) {
+          window.location.replace(allRoutes[slug]);
+          return;
+        }
+
+        // 2. Cek apakah slug merupakan URL terenkripsi Base64 (Mode Tanpa Edit Kode)
+        if (slug.startsWith('u_')) {
+          try {
+            const decodedUrl = atob(slug.substring(2));
+            if (decodedUrl.startsWith('http://') || decodedUrl.startsWith('https://')) {
+              window.location.replace(decodedUrl);
+              return;
+            }
+          } catch (e) {
+            console.error('URL terenkripsi tidak valid:', e);
+          }
+        }
+
+        // Jika slug tidak ditemukan, tandai untuk menampilkan peringatan di UI
+        window.__NOT_FOUND_SLUG__ = slug;
+      }
+    })();
+  </script>
+
+  <!-- ========================================================= -->
+  <!-- TAMPILAN UTAMA (GENERATOR & DAFTAR LINK AKTIF)            -->
+  <!-- ========================================================= -->
+  <header class="bg-slate-900 text-white shadow-md">
+    <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-lg shadow">
+          <i class="fa-solid fa-link"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">GitHub Link Shortener</h1>
+          <p class="text-xs text-slate-300">Pemendek Tautan Gratis & Tanpa Iklan</p>
+        </div>
+      </div>
+      <span class="text-xs bg-white/10 px-3 py-1.5 rounded-full font-medium text-blue-200 hidden sm:inline-block">
+        <i class="fa-brands fa-github mr-1"></i> GitHub Pages Ready
+      </span>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 sm:py-8 space-y-6">
+
+    <!-- Notifikasi Jika Link Tidak Ditemukan -->
+    <div id="notFoundAlert" class="hidden bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-2xl flex items-start gap-3 shadow-sm">
+      <i class="fa-solid fa-triangle-exclamation text-rose-600 mt-0.5 text-lg"></i>
+      <div class="text-xs sm:text-sm">
+        <p class="font-bold">Link Pendek Tidak Ditemukan!</p>
+        <p class="mt-0.5">Kode <code id="notFoundCode" class="bg-rose-100 px-1.5 py-0.5 rounded font-mono font-bold"></code> belum terdaftar di dalam konfigurasi <code class="font-mono">ROUTES</code> pada file <code class="font-mono">index.html</code> di GitHub Anda.</p>
+      </div>
+    </div>
+
+    <!-- Card 1: Generator Link -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-4">
+      <div class="border-b border-slate-100 pb-3">
+        <h2 class="font-bold text-slate-900 text-base sm:text-lg flex items-center gap-2">
+          <i class="fa-solid fa-wand-magic-sparkles text-blue-600"></i>
+          <span>Buat Link Pendek Baru</span>
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Tempel URL panjang (seperti link Google Apps Script) untuk membuat tautan siap bagikan.</p>
+      </div>
+
+      <form onsubmit="generateShortLink(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">URL Panjang Tujuan</label>
+          <input type="url" id="longUrlInput" required placeholder="https://script.google.com/macros/s/AKfycbx.../exec?page=laporan"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 outline-none">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Custom Nama Belakang (Opsional)</label>
+            <div class="flex items-center border border-slate-300 rounded-xl overflow-hidden focus-within:ring-2 focus-within:ring-blue-600">
+              <span class="bg-slate-50 px-3 py-2.5 text-xs text-slate-500 border-r border-slate-200 font-mono">?to=</span>
+              <input type="text" id="customSlugInput" placeholder="contoh: laporan-rt"
+                class="w-full px-3 py-2.5 text-sm outline-none">
+            </div>
+            <p class="text-[11px] text-slate-400 mt-1">* Kosongkan jika ingin link instan tanpa perlu edit kode GitHub.</p>
+          </div>
+
+          <div class="flex items-end">
+            <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition shadow-sm flex items-center justify-center gap-2">
+              <i class="fa-solid fa-bolt text-amber-400"></i>
+              <span>Generate Link</span>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- Hasil Output -->
+      <div id="resultBox" class="hidden bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+        <div>
+          <span class="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+            <i class="fa-solid fa-check mr-1"></i> Tautan Berhasil Dibuat
+          </span>
+          <div class="mt-2 flex flex-col sm:flex-row gap-2">
+            <input type="text" id="generatedUrlOutput" readonly
+              class="flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-mono text-slate-800 outline-none">
+            <button type="button" onclick="copyText('generatedUrlOutput', this)"
+              class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <i class="fa-regular fa-copy"></i> Salin Link
+            </button>
+          </div>
+        </div>
+
+        <!-- Snippet Kode untuk Custom Slug -->
+        <div id="snippetContainer" class="hidden pt-2 border-t border-slate-200 space-y-1.5">
+          <p class="text-xs font-semibold text-slate-700">
+            <i class="fa-solid fa-code text-blue-600 mr-1"></i>
+            Agar bisa diakses semua orang/warga, salin & tempel baris ini ke dalam <code>ROUTES</code> di file <code>index.html</code> GitHub Anda:
+          </p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="codeSnippetOutput" readonly
+              class="flex-1 bg-slate-900 text-emerald-400 rounded-xl px-3 py-2 text-xs font-mono outline-none">
+            <button type="button" onclick="copyText('codeSnippetOutput', this)"
+              class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <i class="fa-regular fa-copy"></i> Salin Kode
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Card 2: Daftar Link Custom yang Aktif -->
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h2 class="font-bold text-slate-900 text-sm sm:text-base">Daftar Link Custom Aktif (ROUTES)</h2>
+          <p class="text-xs text-slate-500">Klik tombol salin untuk membagikan tautan pendek</p>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+              <th class="py-3 px-4">Kode</th>
+              <th class="py-3 px-4">Link Pendek</th>
+              <th class="py-3 px-4">URL Tujuan</th>
+              <th class="py-3 px-4 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="routesTableBody" class="text-xs sm:text-sm divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 px-4">
+    Dihosting gratis menggunakan GitHub Pages &bull; Edit objek <code>ROUTES</code> di <code>index.html</code> untuk menambah custom link permanen.
+  </footer>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.__NOT_FOUND_SLUG__) {
+        document.getElementById('notFoundAlert').classList.remove('hidden');
+        document.getElementById('notFoundCode').innerText = window.__NOT_FOUND_SLUG__;
+      }
+      renderRoutesTable();
+    });
+
+    function getBaseUrl() {
+      return window.location.origin + window.location.pathname;
+    }
+
+    function renderRoutesTable() {
+      const tbody = document.getElementById('routesTableBody');
+      const baseUrl = getBaseUrl();
+      const allRoutes = getAllRoutes();
+      const entries = Object.entries(allRoutes);
+
+      if (entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-slate-400 text-xs">Belum ada link custom di ROUTES.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = entries.map(([slug, target]) => {
+        const shortUrl = `${baseUrl}?to=${encodeURIComponent(slug)}`;
+        const isLocalOnly = !ROUTES[slug];
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 font-mono font-bold text-blue-600 whitespace-nowrap">
+              ${slug}
+              ${isLocalOnly ? '<span class="ml-1 text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-sans font-semibold">Lokal</span>' : ''}
+            </td>
+            <td class="py-3 px-4 font-mono text-xs text-slate-700 whitespace-nowrap">${shortUrl}</td>
+            <td class="py-3 px-4 text-xs text-slate-500 max-w-xs truncate" title="${target}">${target}</td>
+            <td class="py-3 px-4 text-center whitespace-nowrap space-x-1">
+              <button onclick="copyDirect('${shortUrl}', this)" class="bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+                <i class="fa-regular fa-copy mr-1"></i> Salin
+              </button>
+              ${isLocalOnly ? `<button onclick="deleteLocalRoute('${slug}')" class="bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition" title="Hapus dari browser ini"><i class="fa-solid fa-trash"></i></button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function generateShortLink(e) {
+      e.preventDefault();
+      const longUrl = document.getElementById('longUrlInput').value.trim();
+      const rawSlug = document.getElementById('customSlugInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-');
+      const baseUrl = getBaseUrl();
+
+      const resultBox = document.getElementById('resultBox');
+      const snippetContainer = document.getElementById('snippetContainer');
+      const urlOut = document.getElementById('generatedUrlOutput');
+      const codeOut = document.getElementById('codeSnippetOutput');
+
+      resultBox.classList.remove('hidden');
+
+      if (rawSlug) {
+        // Simpan sementara di browser agar langsung bisa dites
+        try {
+          const localRoutes = JSON.parse(localStorage.getItem('gh_shortener_routes') || '{}');
+          localRoutes[rawSlug] = longUrl;
+          localStorage.setItem('gh_shortener_routes', JSON.stringify(localRoutes));
+        } catch (err) {}
+
+        urlOut.value = `${baseUrl}?to=${rawSlug}`;
+        codeOut.value = `"${rawSlug}": "${longUrl}",`;
+        snippetContainer.classList.remove('hidden');
+        renderRoutesTable();
+      } else {
+        // Mode Instan Base64 (Langsung jalan tanpa edit kode GitHub)
+        const encoded = btoa(longUrl);
+        urlOut.value = `${baseUrl}?to=u_${encoded}`;
+        snippetContainer.classList.add('hidden');
+      }
+    }
+
+    function deleteLocalRoute(slug) {
+      try {
+        const localRoutes = JSON.parse(localStorage.getItem('gh_shortener_routes') || '{}');
+        delete localRoutes[slug];
+        localStorage.setItem('gh_shortener_routes', JSON.stringify(localRoutes));
+        renderRoutesTable();
+      } catch (err) {}
+    }
+
+    function copyText(inputId, btnEl) {
+      const input = document.getElementById(inputId);
+      input.select();
+      input.setSelectionRange(0, 99999);
+      document.execCommand('copy');
+
+      const originalHtml = btnEl.innerHTML;
+      btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Tersalin!';
+      setTimeout(() => { btnEl.innerHTML = originalHtml; }, 2000);
+    }
+
+    function copyDirect(text, btnEl) {
+      const tempInput = document.createElement('input');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      const originalHtml = btnEl.innerHTML;
+      btnEl.innerHTML = '<i class="fa-solid fa-check"></i> Tersalin!';
+      setTimeout(() => { btnEl.innerHTML = originalHtml; }, 2000);
+    }
+  </script>
+</body>
+</html>
